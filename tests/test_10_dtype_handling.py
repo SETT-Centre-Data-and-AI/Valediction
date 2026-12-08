@@ -3,6 +3,7 @@ from pandas import DataFrame, Series, Timestamp, date_range, to_timedelta
 from pandas.testing import assert_frame_equal
 
 from valediction import demo
+from valediction.data_types.data_types import DataType
 from valediction.datasets.datasets import Dataset
 from valediction.dictionary.model import Column, Dictionary, Table
 from valediction.exceptions import DataIntegrityError
@@ -758,6 +759,161 @@ def test_native_datetime_values_are_convention_neutral() -> None:
         issue.type == IssueType.INCONSISTENT_DATE
         for issue in dataset[TABLE_NAME].issues
     )
+
+
+@pytest.mark.parametrize("unit", ["s", "ms", "us"])
+def test_validate_preserves_wide_native_datetimes(unit: str) -> None:
+    dates = ["1600-01-01", "2500-01-01", "3000-01-01", None]
+    timestamps = [
+        "1600-01-01 01:02:03",
+        "2500-01-01 04:05:06",
+        "3000-01-01 07:08:09",
+        None,
+    ]
+    date_values = Series(dates, dtype=f"datetime64[{unit}]")
+    timestamp_values = Series(timestamps, dtype=f"datetime64[{unit}]")
+    dataset = make_date_timestamp_dataset(date_values, timestamp_values)
+
+    dataset.validate(feedback=False)
+
+    assert dataset.check()
+    data = dataset[TABLE_NAME].data
+    assert data["DATE"].equals(date_values)
+    assert data["TIMESTAMP"].equals(timestamp_values)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("mixed_formats", [False, True])
+def test_validate_preserves_wide_string_datetimes(
+    reverse: bool, mixed_formats: bool
+) -> None:
+    dates = ["2022-01-01", "3000/01/01" if mixed_formats else "3000-01-01", None]
+    timestamps = [
+        "2022-01-01T01:02:03.123456",
+        "3000-01-01 04:05:06" if mixed_formats else "3000-01-01T04:05:06.654321",
+        None,
+    ]
+    if reverse:
+        dates.reverse()
+        timestamps.reverse()
+    dataset = make_date_timestamp_dataset(dates, timestamps)
+
+    dataset.validate(feedback=False, apply_dtypes=False)
+    assert dataset.check()
+    dataset[TABLE_NAME].apply_dictionary()
+
+    data = dataset[TABLE_NAME].data
+    expected_dates = [Timestamp("2022-01-01"), Timestamp("3000-01-01"), None]
+    expected_timestamps = [
+        Timestamp("2022-01-01 01:02:03.123456"),
+        Timestamp("3000-01-01 04:05:06")
+        if mixed_formats
+        else Timestamp("3000-01-01 04:05:06.654321"),
+        None,
+    ]
+    if reverse:
+        expected_dates.reverse()
+        expected_timestamps.reverse()
+    assert data["DATE"].dropna().tolist() == [
+        value for value in expected_dates if value is not None
+    ]
+    assert data["TIMESTAMP"].dropna().tolist() == [
+        value for value in expected_timestamps if value is not None
+    ]
+    assert data["DATE"].isna().tolist() == [value is None for value in dates]
+    assert data["TIMESTAMP"].isna().tolist() == [value is None for value in timestamps]
+    assert str(data["DATE"].dtype) != "object"
+    assert str(data["TIMESTAMP"].dtype) != "object"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("same_format", [False, True])
+def test_validate_preserves_wide_dates_alongside_nanosecond_precision(
+    reverse: bool, same_format: bool
+) -> None:
+    timestamps = [
+        "2022-01-01T01:02:03.123456789",
+        "3000-01-01T04:05:06.000000000" if same_format else "3000-01-01 04:05:06",
+        None,
+    ]
+    expected = [
+        Timestamp("2022-01-01 01:02:03.123456789"),
+        Timestamp("3000-01-01 04:05:06"),
+    ]
+    if reverse:
+        timestamps.reverse()
+        expected.reverse()
+    dataset = make_date_timestamp_dataset(["2022-01-01"] * 3, timestamps)
+
+    dataset.validate(feedback=False)
+
+    assert dataset.check()
+    result = dataset[TABLE_NAME].data["TIMESTAMP"]
+    assert result.dtype == object
+    assert result.dropna().tolist() == expected
+    assert result.isna().tolist() == [value is None for value in timestamps]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_validate_preserves_naive_and_mixed_offset_timestamps(reverse: bool) -> None:
+    timestamps = [
+        "2022-01-01 12:00:00",
+        "2022-01-02T12:00:00+0100",
+        "2022-01-03T12:00:00+0200",
+        "3000-01-04T12:00:00+0100",
+        None,
+    ]
+    expected = [Timestamp(value) for value in timestamps if value is not None]
+    if reverse:
+        timestamps.reverse()
+        expected.reverse()
+    dataset = make_date_timestamp_dataset(["2022-01-01"] * 5, timestamps)
+
+    dataset.validate(feedback=False)
+
+    assert dataset.check()
+    result = dataset[TABLE_NAME].data["TIMESTAMP"]
+    assert result.dtype == object
+    assert result.dropna().tolist() == expected
+    assert result.isna().tolist() == [value is None for value in timestamps]
+
+
+def test_validate_preserves_wide_datetimes_with_compact_custom_formats() -> None:
+    with Config() as config:
+        config.date_formats["%Y%m%d"] = DataType.DATE
+        config.date_formats["%Y%m%d%H%M%S.%f"] = DataType.TIMESTAMP
+        dataset = make_date_timestamp_dataset(
+            ["30000101"], ["30000101040506.123456000"]
+        )
+
+        dataset.validate(feedback=False)
+
+    assert dataset.check()
+    assert dataset[TABLE_NAME].data["DATE"].iloc[0] == Timestamp("3000-01-01")
+    assert dataset[TABLE_NAME].data["TIMESTAMP"].iloc[0] == Timestamp(
+        "3000-01-01 04:05:06.123456"
+    )
+
+
+def test_wide_date_parsing_still_rejects_invalid_date_values() -> None:
+    values = Series(
+        [
+            "3000-01-01",
+            "3000-02-29",
+            "3000-01-01 00:00:01",
+            "3000-01-01T00:00:00+0100",
+            None,
+        ],
+        dtype="string",
+    )
+
+    assert invalid_mask_date(values, fmt=None).tolist() == [
+        False,
+        True,
+        True,
+        True,
+        False,
+    ]
 
 
 def test_validate_int_pk_catches_null() -> None:

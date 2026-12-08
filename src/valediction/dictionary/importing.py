@@ -42,6 +42,18 @@ class _ColumnInputs:
     row_context: str
 
 
+def _parse_required_flag(row: pd.Series, header: str | None, row_context: str) -> bool:
+    if header is None or _is_missing(row[header]):
+        return False
+
+    value = str(row[header]).strip()
+    if value.upper() != "Y":
+        raise DataDictionaryImportError(
+            f"{row_context}: Required must be 'Y' or blank (got {value!r})."
+        )
+    return True
+
+
 class ExcelDataDictionary:
     def __init__(self, filepath: str | Path):
         self.path = Path(filepath)
@@ -121,6 +133,7 @@ class ExcelDataDictionary:
         assert self.excel_file is not None
         if key not in self.sheet_map:
             raise DataDictionaryImportError(f"Sheet {key!r} not found in workbook.")
+        kwargs.setdefault("keep_default_na", False)
         return pd.read_excel(self.excel_file, sheet_name=self.sheet_map[key], **kwargs)
 
     # Parse Details
@@ -472,14 +485,7 @@ class ExcelDataDictionary:
             if (description_col_header and not _is_missing(row[description_col_header]))
             else None
         )
-        required = False
-        if required_col_header and not _is_missing(row[required_col_header]):
-            required_value = str(row[required_col_header]).strip()
-            if required_value.upper() != "Y":
-                raise DataDictionaryImportError(
-                    f"{row_context}: Required must be 'Y' or blank (got {required_value!r})."
-                )
-            required = True
+        required = _parse_required_flag(row, required_col_header, row_context)
 
         try:
             data_type = DataType.parse(str(row[data_type_col_header]))

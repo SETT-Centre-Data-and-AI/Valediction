@@ -1,18 +1,30 @@
 from __future__ import annotations
 
 import re
+import warnings
+from datetime import datetime
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import List
 
 import numpy as np
 from numpy import flatnonzero
-from pandas import NA, DataFrame, DatetimeTZDtype, Series, isna, to_datetime, to_numeric
+from pandas import (
+    NA,
+    DataFrame,
+    DatetimeTZDtype,
+    Series,
+    Timestamp,
+    isna,
+    to_datetime,
+    to_numeric,
+)
 from pandas.api.types import (
     is_bool_dtype,
     is_datetime64_any_dtype,
     is_float_dtype,
     is_integer_dtype,
 )
+from pandas.errors import OutOfBoundsDatetime
 from pandas.util import hash_pandas_object
 
 from valediction.data_types.data_types import DataType
@@ -30,7 +42,7 @@ def _set_nulls(df: DataFrame) -> DataFrame:
     for column in columns:
         series = df[column]
 
-        s_txt = series.astype("string", copy=False)  # dtype safe
+        s_txt = series.astype("string")  # dtype safe
         mask = s_txt.notna() & s_txt.str.strip().str.casefold().isin(token_set)
         if mask.any():
             df[column] = series.mask(mask, NA)
@@ -117,7 +129,6 @@ def compute_pk_masks(pk_hashes: Series, seen_hashes: set[int]) -> dict[str, Seri
         - cross_full: rows whose hash was seen in previous chunks (excluding dup_full)
         - new_first_full: rows that are the first occurrence of a hash
     """
-
     s = pk_hashes
     null = s.isna()
     valid = ~null
@@ -167,7 +178,7 @@ def pk_contains_whitespace_mask(df_primaries: DataFrame) -> Series:
         return Series(False, index=df_primaries.index)
 
     col_masks = df_primaries.apply(
-        lambda s: s.astype("string", copy=False).str.contains(r"\s", na=False)
+        lambda s: s.astype("string").str.contains(r"\s", na=False)
     )
     return col_masks.any(axis=1)
 
@@ -373,13 +384,14 @@ def _prioritize_date_order(formats: list[str], order: str | None) -> list[str]:
 def _parse_ok_any(column: Series, formats: list[str]) -> Series:
     notnull = column.notna()
     valid = Series(False, index=column.index)
-    remaining = notnull.to_numpy()
+    remaining = notnull.to_numpy(copy=True)
+    wide_candidates = _wide_datetime_candidates(column)
     for fmt in formats:
         positions = remaining.nonzero()[0]
         if positions.size == 0:
             break
-        parsed = to_datetime(
-            column.iloc[positions], format=fmt, errors="coerce", utc=False
+        parsed = _parse_datetime_values(
+            column.iloc[positions], fmt, wide_candidates[positions]
         )
         matched = parsed.notna().to_numpy()
         if matched.any():
@@ -395,6 +407,82 @@ def _parse_datetime_strict(column: Series, fmt: str) -> Series | None:
         return None
 
 
+def _parse_wide_datetime(value: object, fmt: str) -> Timestamp | None:
+    if isinstance(value, str):
+        # strptime accepts microseconds, so remove only redundant sub-microsecond zeros.
+        if "%f" in fmt:
+            value = re.sub(r"([.,]\d{6})0{1,3}(?!\d)", r"\1", value)
+        try:
+            parsed = Timestamp(datetime.strptime(value, fmt))
+        except ValueError:
+            return None
+    elif isinstance(value, datetime):
+        parsed = Timestamp(value)
+    else:
+        return None
+
+    try:
+        parsed.as_unit("ns")
+    except OutOfBoundsDatetime:
+        return parsed
+    return None
+
+
+def _wide_datetime_candidates(column: Series) -> np.ndarray:
+    return (
+        column.astype("string")
+        .str.contains(
+            r"(?<!\d)(?:0\d{3}|1[0-6]\d{2}|22[6-9]\d|2[3-9]\d{2}|[3-9]\d{3})(?!\d)"
+            r"|^[+-]?\d{5,}-|^-\d{4}-",
+            na=False,
+        )
+        .to_numpy(dtype=bool)
+    )
+
+
+def _parse_datetime_values(
+    column: Series, fmt: str, wide_candidates: np.ndarray
+) -> Series:
+    try:
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "error",
+                message=(
+                    "In a future version of pandas, parsing datetimes with mixed "
+                    "time zones.*"
+                ),
+                category=FutureWarning,
+            )
+            parsed = to_datetime(column, format=fmt, errors="coerce", utc=False)
+    except (FutureWarning, ValueError):
+        parsed = Series(
+            [
+                to_datetime(value, format=fmt, errors="coerce", utc=False)
+                for value in column
+            ],
+            index=column.index,
+            dtype=object,
+        )
+    # Compact formats can hide the year inside a longer run of digits.
+    if re.search(r"%[YG](?=%|\d)|(?:%[a-zA-Z]|\d)%[YG]", fmt):
+        wide_candidates = column.notna().to_numpy()
+    positions = np.flatnonzero(wide_candidates & parsed.isna().to_numpy())
+    for position in positions:
+        wide = _parse_wide_datetime(column.iloc[position], fmt)
+        if wide is not None:
+            recovered = Series([wide.asm8], dtype=f"datetime64[{wide.unit}]")
+            if wide.tzinfo is not None:
+                recovered = recovered.dt.tz_localize("UTC").dt.tz_convert(wide.tzinfo)
+            parsed = _merge_datetime_matches(
+                parsed,
+                recovered,
+                np.array([position]),
+                np.array([True]),
+                column.index,
+            )
+    return parsed
+
+
 def _merge_datetime_matches(
     result: Series | None,
     parsed: Series,
@@ -404,25 +492,43 @@ def _merge_datetime_matches(
 ) -> Series:
     if result is None:
         result = Series(index=index, dtype=parsed.dtype)
-    elif result.dtype != parsed.dtype and (
-        isinstance(result.dtype, DatetimeTZDtype)
-        or isinstance(parsed.dtype, DatetimeTZDtype)
-    ):
-        result = result.astype(object)
+    elif result.dtype != parsed.dtype:
+        if (
+            is_datetime64_any_dtype(result.dtype)
+            and is_datetime64_any_dtype(parsed.dtype)
+            and result.dt.tz == parsed.dt.tz
+        ):
+            for unit in ("ns", "us", "ms", "s"):
+                try:
+                    converted_result = result.dt.as_unit(unit)
+                    converted_parsed = parsed.dt.as_unit(unit)
+                except OutOfBoundsDatetime:
+                    continue
+                if ((converted_result == result) | result.isna()).all() and (
+                    (converted_parsed == parsed) | parsed.isna()
+                ).all():
+                    result, parsed = converted_result.copy(), converted_parsed
+                    break
+            else:
+                result = result.astype(object)
+        elif result.dtype != object:
+            result = result.astype(object)
     result.iloc[positions[matched]] = parsed.iloc[matched].array
     return result
 
 
 def _parse_datetime_fallback(column: Series, formats: list[str]) -> Series:
-    result = None
-    remaining = column.notna().to_numpy()
+    result: Series | None = None
+    remaining = column.notna().to_numpy(copy=True)
+    wide_candidates = _wide_datetime_candidates(column)
     for fmt in formats:
         positions = remaining.nonzero()[0]
         if positions.size == 0:
             break
-        parsed = to_datetime(
-            column.iloc[positions], format=fmt, errors="coerce", utc=False
+        parsed = _parse_datetime_values(
+            column.iloc[positions], fmt, wide_candidates[positions]
         )
+        parsed = _as_nanosecond_datetime(parsed)
         matched = parsed.notna().to_numpy()
         if matched.any():
             result = _merge_datetime_matches(
@@ -432,11 +538,7 @@ def _parse_datetime_fallback(column: Series, formats: list[str]) -> Series:
     if result is None:
         return Series(index=column.index, name=column.name, dtype="datetime64[ns]")
     result.name = column.name
-    return (
-        to_datetime(result, errors="coerce", utc=False)
-        if result.dtype == object
-        else result
-    )
+    return result
 
 
 def _to_datetime_with_formats(column: Series, formats: list[str]) -> Series:
@@ -486,13 +588,14 @@ def _date_parse_masks(parsed: Series) -> tuple[np.ndarray, np.ndarray]:
 
 def _valid_date_fallback(column: Series, formats: list[str]) -> Series:
     valid = Series(False, index=column.index)
-    remaining = column.notna().to_numpy()
+    remaining = column.notna().to_numpy(copy=True)
+    wide_candidates = _wide_datetime_candidates(column)
     for fmt in formats:
         positions = remaining.nonzero()[0]
         if positions.size == 0:
             break
-        parsed = to_datetime(
-            column.iloc[positions], format=fmt, errors="coerce", utc=False
+        parsed = _parse_datetime_values(
+            column.iloc[positions], fmt, wide_candidates[positions]
         )
         matched, accepted = _date_parse_masks(parsed)
         if accepted.any():
@@ -558,7 +661,7 @@ def invalid_mask_text_too_long(column: Series, max_len: int) -> Series:
         return Series(False, index=column.index)
 
     notnull = column.notna()
-    s_txt = column.astype("string", copy=False)
+    s_txt = column.astype("string")
     lens = s_txt.str.len()
 
     return notnull & (lens > max_len)
@@ -587,10 +690,20 @@ def invalid_mask_text_forbidden_characters(column: Series) -> Series:
     pattern = "[" + re.escape("".join([str(s) for s in forbidden])) + "]"
     notnull = column.notna()
 
-    s_txt = column.astype("string", copy=False)
+    s_txt = column.astype("string")
     has_forbidden = s_txt.str.contains(pattern, regex=True, na=False)
 
     return notnull & has_forbidden
+
+
+def _as_nanosecond_datetime(series: Series) -> Series:
+    if is_datetime64_any_dtype(series.dtype) and series.dt.unit != "ns":
+        try:
+            return series.dt.as_unit("ns")
+        except OutOfBoundsDatetime:
+            # Keep the original resolution when nanoseconds cannot represent it.
+            return series
+    return series
 
 
 # Apply Data Types #
@@ -640,7 +753,7 @@ def apply_data_types(
                 if fmt not in formats
             )
             formats = _prioritize_date_order(formats, datetime_order)
-            dtv = _to_datetime_with_formats(df[col], formats)
+            dtv = _as_nanosecond_datetime(_to_datetime_with_formats(df[col], formats))
             df[col] = dtv.dt.normalize()  # midnight
 
         elif data_type == DataType.TIMESTAMP:
@@ -651,7 +764,9 @@ def apply_data_types(
                 if fmt not in formats
             )
             formats = _prioritize_date_order(formats, datetime_order)
-            df[col] = _to_datetime_with_formats(df[col], formats)
+            df[col] = _as_nanosecond_datetime(
+                _to_datetime_with_formats(df[col], formats)
+            )
 
         else:
             # Fallback: keep as string
@@ -674,7 +789,6 @@ def invalid_mask_integer_out_of_range(
       - are integer-like under Valediction's integer rules, AND
       - fall outside PostgreSQL INTEGER (int4) range.
     """
-
     # Start with all-False mask
     out = series.isna() & False
 

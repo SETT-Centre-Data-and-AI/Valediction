@@ -377,13 +377,7 @@ class TypeInferer:
 
         # 2) Infer with the new helper (efficient: unique, batched, intersects across slices)
         #    Work on uniques only for speed and stability.
-        uniq = (
-            nn.astype("string", copy=False)
-            .str.strip()
-            .replace("", pd.NA)
-            .dropna()
-            .unique()
-        )
+        uniq = nn.astype("string").str.strip().replace("", pd.NA).dropna().unique()
         if len(uniq) == 0:
             return False
 
@@ -484,7 +478,7 @@ class TypeInferer:
 
     @staticmethod
     def _has_timezone_hint(s: pd.Series) -> bool:
-        values = s.astype("string", copy=False).str.strip()
+        values = s.astype("string").str.strip()
         return bool(values.str.contains(_TZ_HINT_RE, na=False).any())
 
     # Debug/Log

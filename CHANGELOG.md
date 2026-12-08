@@ -1,3 +1,23 @@
+## v1.9.3 (2026-11-27)
+
+### Feat
+
+- **dependencies**: added support for python 3.x and pandas 3.x
+
+### Fix
+
+- **datetime-conversion**: preserve wide-range dates, timestamp precision and mixed timezone offsets during dictionary application
+
+## v1.9.2 (2026-10-28)
+
+### Feat
+
+- **Progress**: tweaked progress alignment for unknown totals
+
+### Fix
+
+- **dictionary-import**: fixed default pandas behaviour interpreting values like 'NA' as None
+
 ## v1.9.1 (2026-10-23)
 
 ### Feat

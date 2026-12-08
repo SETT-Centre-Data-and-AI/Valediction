@@ -611,9 +611,7 @@ class Validator:
                 self._dt_needs_infer.discard(dict_col)
                 continue
 
-            unique = (
-                df[df_col].astype("string", copy=False).str.strip().dropna().unique()
-            )
+            unique = df[df_col].astype("string").str.strip().dropna().unique()
             if len(unique) == 0:
                 continue
 
