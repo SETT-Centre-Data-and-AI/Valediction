@@ -1,11 +1,11 @@
 [project]
 name = "valediction"
-version = "1.9.1"
+version = "1.9.3"
 description = "Valediction is a convenience data validation package that allows generation, import, and constraint enforcement of user-defined data dictionaries against datasets."
 authors = [{ name = "Cai Davis", email = "Cai.Davis@uhs.nhs.uk" }]
 requires-python = ">=3.11,<4.0"
 dependencies = [
-    "pandas>=2.2.1,<3",
+    "pandas>=2.2.1,<4.0",
     "requests>=2.31.0,<3",
     "mohawk>=1.1.0,<2",
     "certifi>=2024.2.2,<2027",

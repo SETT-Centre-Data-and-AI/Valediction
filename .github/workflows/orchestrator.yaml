@@ -45,3 +45,30 @@ jobs:
       sync-to-public: ${{ needs.load-identity.outputs.sync-to-public }}
       test-matrix-json: ${{ needs.load-identity.outputs.test-matrix-json }}
     secrets: inherit
+
+  pandas-compatibility-tests:
+    name: Pandas ${{ matrix.pandas-version }} compatibility tests
+    needs: load-identity
+    if: github.event_name == 'workflow_dispatch' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pandas-version: [2.3.3, 3.*]
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+    - name: Set up Python ${{ needs.load-identity.outputs.build-smoke-python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ needs.load-identity.outputs.build-smoke-python-version }}
+    - name: Upgrade pip
+      run: python -m pip install --upgrade pip
+    - name: Install project and test dependencies
+      run: >-
+        python -m pip install
+        "pandas==${{ matrix.pandas-version }}"
+        -e .
+        "pytest>=9,<10"
+    - name: Run full test suite
+      run: python -m pytest -q

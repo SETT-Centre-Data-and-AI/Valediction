@@ -347,6 +347,8 @@ accepted only when the value is a naive midnight. Non-midnight and timezone-awar
 values are reported as `TypeMismatch`. **TIMESTAMP** columns accept configured
 TIMESTAMP formats and retain the represented time and precision.
 
+Datetime conversion uses nanosecond resolution where possible. Dates such as `3000-01-01` retain a wider-range resolution instead of being rejected. When no single resolution can preserve every timestamp exactly, or a column mixes incompatible timezones or naive and timezone-aware values, the result uses object-backed pandas timestamps. These object-backed columns do not support pandas' `.dt` accessor.
+
 For DATE and TIMESTAMP string values, valid unambiguous day/month dates establish
 the column's convention in row order. If later values use the opposite convention,
 validation reports `InconsistentDate` for the first convention-setting row and the

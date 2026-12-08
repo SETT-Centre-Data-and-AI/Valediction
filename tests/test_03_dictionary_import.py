@@ -97,6 +97,47 @@ def test_import_parses_multiple_metadata_values(tmp_path):
     ]
 
 
+def test_import_preserves_na_like_vocabulary_values(tmp_path):
+    path = _dictionary_with_metadata_cells(
+        tmp_path,
+        vocabulary="NA | Null | None",
+        foreign_key="DEMOGRAPHICS.PATIENT_HASH",
+    )
+
+    dictionary = import_dictionary(path)
+
+    assert dictionary["DIAGNOSES"]["PATIENT_HASH"].vocabulary == [
+        "NA",
+        "Null",
+        "None",
+    ]
+
+
+@pytest.mark.parametrize("marker", ["NA", "Null", "None"])
+def test_import_preserves_na_like_enumeration_values(tmp_path, marker: str):
+    dictionary_path = tmp_path / "enumeration.xlsx"
+    export_dictionary(demo_dictionary(), tmp_path, filename="enumeration")
+
+    workbook = load_workbook(dictionary_path)
+    worksheet = next(
+        sheet for sheet in workbook.worksheets if "enumerations" in sheet.title.lower()
+    )
+    headers = {
+        str(worksheet.cell(1, column_index).value).strip().lower(): column_index
+        for column_index in range(1, worksheet.max_column + 1)
+        if worksheet.cell(1, column_index).value is not None
+    }
+    worksheet.cell(2, headers["code"]).value = marker
+    worksheet.cell(2, headers["name"]).value = marker
+    table_name = worksheet.cell(2, headers["table"]).value
+    column_name = worksheet.cell(2, headers["column"]).value
+    workbook.save(dictionary_path)
+
+    dictionary = import_dictionary(dictionary_path)
+
+    assert dictionary[table_name][column_name].enumerations[marker] == marker
+
+
 @pytest.mark.parametrize(
     ("marker", "expected"), [("Y", True), ("y", True), ("", False)]
 )

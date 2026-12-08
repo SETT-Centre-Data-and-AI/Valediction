@@ -418,7 +418,7 @@ def test_all_high_level_functions_for_case_insensitivity():
         col_rename_dict = {
             column: randomise_case(column) for column in item.data.columns
         }
-        item.data.rename(columns=col_rename_dict, inplace=True)
+        item.data.columns = [col_rename_dict[column] for column in item.data.columns]
 
     # Test Validation
     dataset.validate(feedback=False)
