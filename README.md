@@ -9,10 +9,10 @@ _**Data dictionary–driven validation for reproducible analytical pipelines.**_
 
 Developed by the **Data & AI Research (DAIR) Unit** at University Hospital Southampton NHSFT for use in clinical research, Valediction integrates into **reproducible analytical pipelines** to ensure data integrity throughout **data transfer and transformation**.
 
-Data dictionaries are interoperable between Python and MS Excel, supporting both collaboration and pipeline version control. 
+Data dictionaries are interoperable between Python, MS Excel, and YAML, supporting both collaboration and pipeline version control.
 
 **Features**:
-* **Translates** data dictionaries between MS Excel and Python
+* **Translates** data dictionaries between MS Excel, YAML, and Python
 * **Generates** data dictionaries automatically from datasets 
 * **Enforces** dictionary constraints against datasets
 * **Validates** large datasets in full, or via iterated chunk streaming for efficient RAM management
@@ -30,12 +30,12 @@ Data dictionaries are interoperable between Python and MS Excel, supporting both
 * [Installation](./docs/installation-and-setup-guide.md)
 * [Usage Guide](./docs/usage-guide.md)
 * [Kraken](https://github.com/SETT-Centre-Data-and-AI/Kraken) (_for end-to-end automated pipeline integration_)
-* [Data Dictionary Template](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx) (_download_)
+* Data Dictionary Templates: [Excel](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx) or [YAML](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.yaml)
 
 # ⚡ Quickstart & Demo
 1) Install: `pip install valediction`
-2) Download the [Data Dictionary Template](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx)
-3) Complete and save an `.xlsx` data dictionary for your dataset
+2) Download either the [Excel](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx) or [YAML](./src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.yaml) Data Dictionary Template
+3) Complete and save an `.xlsx` or `.yaml` data dictionary for your dataset
 4) Import dataset & data dictionary, and validate:
 
 ```python
@@ -67,8 +67,8 @@ dataset.check()
  `create_dataset()` - establish a `Dataset` from a CSV file/folder or a dictionary mapping table names to `DataFrame`s, and optionally attach a dictionary
 
 ### Dictionaries
-* `import_dictionary()` - load an `.xlsx` data dictionary into a Python Dictionary object
-* `export_dictionary()` - export a Dictionary to `.xlsx` 
+* `import_dictionary()` - load an `.xlsx` or `.yaml` data dictionary into a Python Dictionary object
+* `export_dictionary()` - export a Dictionary to `.xlsx` by default, or `.yaml` with `yaml=True`
 * `Dictionary() / Table() / Column()` - Python driven dictionary construction
 
 ### Dataset Creation
@@ -77,7 +77,7 @@ dataset.check()
 ### Dataset Control
 _Dictionary functions are callable directly from a `Dataset` object:_
 * `dataset.import_data()` - optionally load `DataFrame`s from the data
-* `dataset.import_dictionary()` - attach a prepared data dictionary from an `.xlsx`
+* `dataset.import_dictionary()` - attach a prepared data dictionary from an `.xlsx` or `.yaml`
 * `dataset.generate_dictionary()` - automatically generate a dictionary from a given dataset, including data types and 
 * `dataset.export_dictionary()` - export the `Dataset`'s dictionary
 * `dataset.validate()` - validate data against the attached dictionary

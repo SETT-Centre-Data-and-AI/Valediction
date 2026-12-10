@@ -1,6 +1,6 @@
 [project]
 name = "valediction"
-version = "1.9.3"
+version = "1.10.1"
 description = "Valediction is a convenience data validation package that allows generation, import, and constraint enforcement of user-defined data dictionaries against datasets."
 authors = [{ name = "Cai Davis", email = "Cai.Davis@uhs.nhs.uk" }]
 requires-python = ">=3.11,<4.0"
@@ -14,6 +14,7 @@ dependencies = [
     "pydantic>=2.13.4,<3",
     "tabulate>=0.10.0,<0.11",
     "tqdm>=4.68.2,<5",
+    "PyYAML>=6.0,<7",
 ]
 
 [dependency-groups]

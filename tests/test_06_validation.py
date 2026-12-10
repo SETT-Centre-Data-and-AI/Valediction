@@ -69,10 +69,10 @@ def test_validation_feedback():
 @pytest.mark.parametrize(
     ("primary_key", "enforce_no_null_columns", "expected_steps"),
     [
-        (True, False, 15),
-        (True, True, 16),
-        (False, False, 10),
-        (False, True, 11),
+        (True, False, 16),
+        (True, True, 17),
+        (False, False, 11),
+        (False, True, 12),
     ],
 )
 def test_validation_progress_total_matches_applicable_steps(
@@ -106,7 +106,7 @@ def test_validation_progress_total_matches_applicable_steps(
         feedback=True,
     )
     assert validator._Validator__count_single_steps == 2 + int(enforce_no_null_columns)
-    assert validator._Validator__count_chunk_steps == (13 if primary_key else 8)
+    assert validator._Validator__count_chunk_steps == (14 if primary_key else 9)
 
     validator.validate()
 
@@ -675,6 +675,62 @@ def test_passes_integer_out_of_range_when_allow_bigint_true(chunk_size):
         and issue.column == COLUMN
     ]
     assert not out_of_range_issues
+
+
+@pytest.mark.parametrize("as_csv", [False, True], ids=["dataframe", "csv"])
+@pytest.mark.parametrize("chunk_size", [None, 2], ids=["single_chunk", "chunked"])
+def test_validation_enforces_enumerations(as_csv, chunk_size, tmp_path):
+    frame = DataFrame(
+        {
+            "ID": ["a", "b", "c", "d", "e", "f"],
+            "CODE": ["1", "2", "INVALID", None, "BAD", "1"],
+        }
+    )
+    if as_csv:
+        csv_path = tmp_path / "TABLE.csv"
+        frame.to_csv(csv_path, index=False)
+        dataset = Dataset.create_from(csv_path)
+    else:
+        dataset = Dataset.create_from({"TABLE": frame})
+
+    dictionary = Dictionary(
+        tables=[
+            Table(
+                name="TABLE",
+                columns=[
+                    Column(
+                        name="ID",
+                        order=1,
+                        data_type=DataType.TEXT,
+                        length=1,
+                        primary_key=1,
+                    ),
+                    Column(
+                        name="CODE",
+                        order=2,
+                        data_type=DataType.TEXT,
+                        length=7,
+                        enumerations={1: "One", 2: "Two"},
+                    ),
+                ],
+            )
+        ]
+    )
+    dataset.import_dictionary(dictionary)
+
+    dataset["TABLE"].validate(feedback=False, chunk_size=chunk_size)
+    with pytest.raises(DataIntegrityError):
+        dataset["TABLE"].check()
+
+    issues = [
+        issue
+        for issue in dataset["TABLE"].validator.issues
+        if issue.type == IssueType.ENUMERATION_MISMATCH
+    ]
+    assert len(issues) == 1
+    assert issues[0].column == "CODE"
+    assert issues[0].ranges == [Range(2, 2), Range(4, 4)]
+    assert issues[0].inspect(print_header=False)["CODE"].tolist() == ["INVALID", "BAD"]
 
 
 def test_validate_import(chunk_size):

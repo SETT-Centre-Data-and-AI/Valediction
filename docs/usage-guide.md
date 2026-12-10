@@ -144,11 +144,13 @@ Dataset(len=4, dictionary_loaded=False,
 
 
 ## 🗂️ Data Dictionary IO <a id="data_dictionary_io"></a>
-The `Dictionary` – whether imported, generated, or manually created – contains the key schema metadata with which to validate the `Dataset`. This package contains a compatible `.xltx` MS Excel template ([here](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx)). Dictionaries are fully interoperable, allowing:
+The `Dictionary` – whether imported, generated, or manually created – contains the key schema metadata with which to validate the `Dataset`. This package includes compatible [Excel](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx) and [YAML](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.yaml) templates. Dictionaries are fully interoperable, allowing:
 
- - Import from Excel to Python
- - Generation from a `Dataset` in Python and export to Excel
- - Manual construction in Python and export to Excel
+ - Import from Excel or YAML to Python
+ - Generation from a `Dataset` in Python and export to Excel or YAML
+ - Manual construction in Python and export to Excel or YAML
+
+Imports are selected automatically from the file extension. Exports use `.xlsx` by default; pass `yaml=True` to `export_dictionary()` or `dataset.export_dictionary()` to generate YAML.
 
 Dictionaries contain metadata around tables and columns, including:
  - Names
@@ -158,14 +160,14 @@ Dictionaries contain metadata around tables and columns, including:
  - Primary key assignment
  - Lengths (for text columns)
  - Required values (`Y` disallows nulls; blank allows nulls)
- - Enumerations (decodable column values) - _not currently enforced in validation_
+ - Enumerations (decodable column values), enforced against each column's defined codes during validation
  - Vocabularies (one or more code systems, e.g. `ICD-10` or `SNOMED`) - _not currently enforced in validation_
  - Foreign key targets (one or more `TABLE.COLUMN` alternatives; targets are checked when importing the dictionary but not enforced against dataset values) - _not currently enforced in validation_
 
 The `Dictionary` comprises nested iterable lists of tables and columns, indexable by index (`Dictionary[2][0]`) or name (`Dictionary['LAB_TESTS']['PATIENT_ID']`).
 
 ### Importing a Dictionary
-Often, the easiest method of constructing a dictionary is to build it in Excel and import it. Using the [template](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx), create an `.xlsx` file, noting incomplete/error warnings.
+Often, the easiest method of constructing a dictionary is to build it from one of the provided templates and import it. Use the [Excel template](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.xltx) to create an `.xlsx` file, or the [YAML template](../src/valediction/dictionary/template/PROJECT%20-%20Data%20Dictionary.yaml) to create a `.yaml` file. The import format is determined by the file extension.
 
 A `Dictionary` can then be loaded in:
 
@@ -194,7 +196,7 @@ Table(name='DEMOGRAPHICS', description='Demographic information for synthetic pa
 Tweaks and additions to the dictionary objects can be made in place.
 
 ### Exporting a Dictionary
-Exporting a dictionary (whether manually created, generated from data, or imported and then tweaks) is also straightforward. When exporting, filenames can be set or automatically generated, and files can be overwritten.
+Exporting a dictionary (whether manually created, generated from data, or imported and then tweaked) is also straightforward. Exports are `.xlsx` by default; use `yaml=True` to generate `.yaml`. Filenames can be set or automatically generated, and files can be overwritten.
 
 ```python
 import valediction as vale
@@ -230,7 +232,7 @@ Data dictionaries can be manually created in Python, allowing a user to set tabl
  - vocabulary (a list of code systems, e.g. `['ICD-10', 'SNOMED']`)
  - foreign_key (a list of `TABLE.COLUMN` alternatives)
 
-Vocabulary and foreign-key values are stored as lists when populated. In Excel, multiple values may be separated by `|` or `/`, with surrounding whitespace ignored; exported dictionaries use ` | `. Every foreign-key target must refer to an existing table and column when the dictionary is imported. Foreign-key relationships and vocabularies are not enforced against dataset values during validation (to be implemented in a future version). Enumerations retain their separate code-to-description dictionary format and are not currently enforced during validation. Primary keys and column orders cannot conflict within a single table. Length can only be applied to text columns.
+Vocabulary and foreign-key values are stored as lists when populated. In Excel, multiple values may be separated by `|` or `/`, with surrounding whitespace ignored; exported dictionaries use ` | `. Every foreign-key target must refer to an existing table and column when the dictionary is imported. Foreign-key relationships and vocabularies are not enforced against dataset values during validation (to be implemented in a future version). Enumerations retain their separate code-to-description dictionary format and are enforced against each column's defined codes during validation. Primary keys and column orders cannot conflict within a single table. Length can only be applied to text columns.
 
 For `Required`, enter `Y` to report null values in that column during validation; leave the cell blank to allow them. The marker is case-insensitive, and other nonblank values are invalid. Older dictionary workbooks without a `Required` column remain importable and treat all non-primary-key columns as nullable. Primary-key nulls continue to use the existing primary-key validation issue.
 

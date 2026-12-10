@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+import yaml as yaml_module
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter, range_boundaries
 from openpyxl.worksheet.table import Table as ExcelTable
@@ -479,10 +480,11 @@ def export_dictionary(
     overwrite: bool = False,
     debug: bool = False,
     _template_path: Path | str | None = None,
+    yaml: bool = False,
 ) -> None:
     """
     Summary:
-        Export a data dictionary to an Excel file.
+        Export a data dictionary to an Excel or YAML file.
 
     Arguments:
         dictionary (Dictionary): data dictionary to export
@@ -491,10 +493,64 @@ def export_dictionary(
         overwrite (bool): whether to overwrite existing file (default is False)
         debug (bool): whether to print debug information (default is False)
         _template_path (Path | str | None): path to template data dictionary (default is None; changing not advised)
+        yaml (bool): whether to export as YAML instead of Excel (default is False)
 
     Raises:
         DataDictionaryExportError: if unable to export data dictionary
     """
+    if yaml:
+        directory = Path(directory)
+        filename = f"{filename}.yaml" if filename else "PROJECT - Data Dictionary.yaml"
+        out_path = directory / filename
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        if out_path.exists() and not overwrite:
+            raise DataDictionaryExportError(
+                f"File exists and overwrite=False: {out_path}"
+            )
+
+        data = {
+            "name": dictionary.name,
+            "organisations": dictionary.organisations,
+            "version": dictionary.version,
+            "version_notes": dictionary.version_notes,
+            "inclusion_criteria": dictionary.inclusion_criteria,
+            "exclusion_criteria": dictionary.exclusion_criteria,
+            "tables": [
+                {
+                    "name": table.name,
+                    "description": table.description,
+                    "columns": [
+                        {
+                            "name": column.name,
+                            "order": column.order,
+                            "data_type": column.data_type.value,
+                            "length": column.length,
+                            "vocabulary": column.vocabulary,
+                            "primary_key": column.primary_key,
+                            "foreign_key": column.foreign_key,
+                            "enumerations": column.enumerations or None,
+                            "description": column.description,
+                            "required": column.required,
+                        }
+                        for column in table
+                    ],
+                }
+                for table in dictionary
+            ],
+        }
+        try:
+            out_path.write_text(
+                yaml_module.safe_dump(
+                    data, sort_keys=False, allow_unicode=True, default_flow_style=False
+                ),
+                encoding="utf-8",
+            )
+        except (OSError, yaml_module.YAMLError, TypeError) as error:
+            raise DataDictionaryExportError(
+                f"Unable to write YAML data dictionary '{out_path}': {error}"
+            ) from error
+        return
+
     exporter = Exporter(dictionary, debug=debug, template_path=_template_path)
     exporter.write_details()
     exporter.write_tables()

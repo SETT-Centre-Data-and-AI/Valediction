@@ -691,6 +691,7 @@ class Dictionary(list[Table]):
         overwrite: bool = False,
         debug: bool = False,
         _template_path: Path | str | None = None,
+        yaml: bool = False,
     ):
         from valediction.dictionary.exporting import (
             export_dictionary,  # Avoid Circulars
@@ -703,4 +704,5 @@ class Dictionary(list[Table]):
             overwrite=overwrite,
             debug=debug,
             _template_path=_template_path,
+            yaml=yaml,
         )

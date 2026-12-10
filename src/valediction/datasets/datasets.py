@@ -557,7 +557,7 @@ class Dataset(list[DatasetItem]):
 
         Arguments:
             dictionary (Dictionary | Path | str): A dictionary to be attached, either as a Dictionary object
-                or a Path/str filepath to compatible dictionary .xlsx file.
+                or a Path/str filepath to compatible dictionary .xlsx or .yaml file.
 
         Raises:
             TypeError: If the dictionary is not a Dictionary instance or a Path/str to an importable file.
@@ -582,6 +582,7 @@ class Dataset(list[DatasetItem]):
         overwrite: bool = False,
         debug: bool = False,
         _template_path: Path | str | None = None,
+        yaml: bool = False,
     ):
         """
         Summary:
@@ -594,6 +595,7 @@ class Dataset(list[DatasetItem]):
             debug (bool): Whether to print debug information (default is False).
             _template_path (Path | str | None): The path to the template data dictionary
                 (default is None; changing not advised).
+            yaml (bool): Whether to export as YAML instead of Excel (default is False).
 
         Returns:
             None
@@ -615,6 +617,7 @@ class Dataset(list[DatasetItem]):
             overwrite=overwrite,
             debug=debug,
             _template_path=_template_path,
+            yaml=yaml,
         )
 
     def generate_dictionary(
