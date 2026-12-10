@@ -99,5 +99,16 @@ def test_dictionary_export_without_metadata() -> None:
         compare_dictionary_columns(exported, dictionary)
 
 
+def test_dictionary_yaml_export_roundtrips(tmp_path) -> None:
+    dictionary = demo_dictionary()
+
+    dictionary.export_dictionary(directory=tmp_path, filename="dictionary", yaml=True)
+
+    exported_path = tmp_path / "dictionary.yaml"
+    exported = import_dictionary(exported_path)
+    compare_dictionary_tables(exported, dictionary)
+    compare_dictionary_columns(exported, dictionary)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

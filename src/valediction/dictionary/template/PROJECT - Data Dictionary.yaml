@@ -1,0 +1,24 @@
+name: Example Data Dictionary
+organisations:
+version: v1.0
+version_notes:
+inclusion_criteria:
+exclusion_criteria:
+tables:
+  - name: EXAMPLE_TABLE
+    description: Description of the table
+    columns:
+      - name: ID
+        order: 1
+        data_type: integer
+        primary_key: 1
+        required: true
+      - name: DESCRIPTION
+        order: 2
+        data_type: text
+        length: 255
+        vocabulary:
+        foreign_key:
+        enumerations:
+        description: Description of the column
+        required: false

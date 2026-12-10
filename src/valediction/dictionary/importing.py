@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import yaml
 
 from valediction.data_types.data_types import DataType
 from valediction.dictionary.helpers import (
@@ -540,10 +541,10 @@ class ExcelDataDictionary:
 def import_dictionary(filepath: str | Path) -> Dictionary:
     """
     Summary:
-    Import an Excel data dictionary into a Python Dictionary object.
+    Import a YAML or Excel data dictionary into a Python Dictionary object.
 
     Args:
-        filepath (str | Path): Path to the Excel data dictionary file.
+        filepath (str | Path): Path to a YAML or Excel data dictionary file.
 
     Returns:
         Dictionary: A Python Dictionary object created from the Excel data dictionary.
@@ -551,4 +552,76 @@ def import_dictionary(filepath: str | Path) -> Dictionary:
     Raises:
         DataDictionaryImportError: If there is an error importing the data dictionary.
     """
-    return ExcelDataDictionary(filepath).to_dictionary()
+    path = Path(filepath)
+    suffix = path.suffix.lower()
+    if suffix in {".yaml", ".yml"}:
+        return _import_yaml_dictionary(path)
+    if suffix in {".xlsx", ".xltx"}:
+        return ExcelDataDictionary(path).to_dictionary()
+    raise DataDictionaryImportError(
+        f"Unsupported dictionary extension: {path.suffix}; "
+        "supported extensions are .xlsx, .xltx, .yaml, and .yml."
+    )
+
+
+def _import_yaml_dictionary(filepath: Path) -> Dictionary:
+    if not filepath.exists():
+        raise DataDictionaryImportError(f"File not found: {filepath}")
+
+    try:
+        with filepath.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+    except (OSError, yaml.YAMLError) as error:
+        raise DataDictionaryImportError(
+            f"Unable to read YAML data dictionary {filepath}: {error}"
+        ) from error
+
+    if not isinstance(data, dict):
+        raise DataDictionaryImportError(
+            "Invalid YAML data dictionary: the document must contain a mapping."
+        )
+
+    try:
+        tables = []
+        for table_data in data.get("tables", []):
+            if not isinstance(table_data, dict):
+                raise TypeError("Each table must be a mapping.")
+            columns = []
+            for column_data in table_data.get("columns", []):
+                if not isinstance(column_data, dict):
+                    raise TypeError("Each column must be a mapping.")
+                columns.append(
+                    Column(
+                        name=column_data["name"],
+                        order=column_data["order"],
+                        data_type=column_data["data_type"],
+                        length=column_data.get("length"),
+                        vocabulary=column_data.get("vocabulary"),
+                        primary_key=column_data.get("primary_key"),
+                        foreign_key=column_data.get("foreign_key"),
+                        enumerations=column_data.get("enumerations"),
+                        description=column_data.get("description"),
+                        required=column_data.get("required", False),
+                    )
+                )
+            tables.append(
+                Table(
+                    name=table_data["name"],
+                    description=table_data.get("description"),
+                    columns=columns,
+                )
+            )
+        return Dictionary(
+            name=data.get("name"),
+            tables=tables,
+            organisations=data.get("organisations"),
+            version=data.get("version"),
+            version_notes=data.get("version_notes"),
+            inclusion_criteria=data.get("inclusion_criteria"),
+            exclusion_criteria=data.get("exclusion_criteria"),
+            imported=True,
+        )
+    except (DataDictionaryError, KeyError, TypeError, ValueError) as error:
+        raise DataDictionaryImportError(
+            f"Invalid YAML data dictionary {filepath}: {error}"
+        ) from error

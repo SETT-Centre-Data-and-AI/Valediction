@@ -6,6 +6,7 @@ import pytest
 from valediction.convenience import create_dataset, validate
 from valediction.datasets.datasets import Dataset
 from valediction.demo import DEMO_DATA, DEMO_DICTIONARY, demo_dictionary
+from valediction.dictionary.importing import import_dictionary
 from valediction.exceptions import DataDictionaryError
 
 
@@ -33,6 +34,17 @@ def test_create_dataset_can_defer_dictionary_import() -> None:
 
     assert dataset.dictionary is None
     assert len(dataset) == 4
+
+
+def test_dataset_exports_dictionary_as_yaml(tmp_path) -> None:
+    dataset = create_dataset(data=DEMO_DATA, dictionary=demo_dictionary())
+
+    dataset.export_dictionary(
+        directory=tmp_path, filename="dataset-dictionary", yaml=True
+    )
+
+    exported = import_dictionary(tmp_path / "dataset-dictionary.yaml")
+    assert exported.table_count == 4
 
 
 def test_validate_demo_paths_with_explicit_arguments() -> None:

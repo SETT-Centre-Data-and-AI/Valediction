@@ -1,0 +1,135 @@
+name: Synthetic Data
+organisations:
+version: v0.1
+version_notes: Synthethic dataset for allowing Wessex SDE onboarding
+inclusion_criteria: '* synthetic patients'
+exclusion_criteria: '* real patients'
+tables:
+  - name: demographics
+    description: Demographic information for synthetic patients
+    columns:
+      - name: PATIENT_HASH
+        order: 1
+        data_type: text
+        length: 12
+        primary_key: 1
+      - name: DATE_OF_BIRTH
+        order: 2
+        data_type: date
+      - name: ETHNICITY
+        order: 3
+        data_type: text
+        length: 1
+      - name: SEX
+        order: 4
+        data_type: text
+        length: 6
+      - name: DATE_OF_DEATH
+        order: 5
+        data_type: date
+  - name: diagnoses
+    description: ICD diagnoses for synthetic patients
+    columns:
+      - name: PATIENT_HASH
+        order: 1
+        data_type: text
+        length: 12
+        primary_key: 1
+        foreign_key:
+          - DEMOGRAPHICS.PATIENT_HASH
+      - name: DATE_OF_RECORDING
+        order: 2
+        data_type: date
+        primary_key: 2
+      - name: DIAGNOSIS_CODE
+        order: 3
+        data_type: text
+        length: 6
+        primary_key: 3
+      - name: PRIMARY_DIAGNOSIS
+        order: 4
+        data_type: text
+        length: 1
+        enumerations:
+          Y: Primary Diagnosis
+          N: Comorbidity
+  - name: lab_tests
+    description: Lab test results for synthetic patients
+    columns:
+      - name: PATIENT_HASH
+        order: 1
+        data_type: text
+        length: 12
+        primary_key: 1
+        foreign_key:
+          - DEMOGRAPHICS.PATIENT_HASH
+      - name: SAMPLE_DATE
+        order: 2
+        data_type: date
+        primary_key: 2
+      - name: RESULT_DATE
+        order: 3
+        data_type: date
+        primary_key: 3
+      - name: SAMPLE_TYPE
+        order: 4
+        data_type: text
+        length: 32
+      - name: TEST_TYPE
+        order: 5
+        data_type: text
+        length: 32
+        primary_key: 4
+      - name: RESULT_RAW
+        order: 6
+        data_type: text
+        length: 256
+      - name: UNITS
+        order: 7
+        data_type: text
+        length: 16
+      - name: RESULT_NUMERIC
+        order: 8
+        data_type: float
+      - name: RESULT_PROCESSED
+        order: 9
+        data_type: text
+        length: 8
+        enumerations:
+          positive: Positive
+          negative: Negative
+      - name: OPERATOR
+        order: 10
+        data_type: text
+        length: 1
+        enumerations:
+          '-': Less Than
+          '+': Greater Than
+      - name: RANGE_LOW
+        order: 11
+        data_type: float
+      - name: RANGE_HIGH
+        order: 12
+        data_type: float
+  - name: vitals
+    description: Numeric vital sign obs for synthetic patients
+    columns:
+      - name: PATIENT_HASH
+        order: 1
+        data_type: text
+        length: 12
+        primary_key: 1
+        foreign_key:
+          - DEMOGRAPHICS.PATIENT_HASH
+      - name: OBSERVATION_TIME
+        order: 2
+        data_type: timestamp
+        primary_key: 2
+      - name: OBSERVATION_TYPE
+        order: 3
+        data_type: text
+        length: 32
+        primary_key: 3
+      - name: RESULT
+        order: 4
+        data_type: float

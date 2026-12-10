@@ -25,6 +25,7 @@ class IssueType(Enum):
 
     # Types / content
     TYPE_MISMATCH = "TypeMismatch"
+    ENUMERATION_MISMATCH = "EnumerationMismatch"
     INCONSISTENT_DATE = "InconsistentDate"
     TEXT_TOO_LONG = "TextTooLong"
     FORBIDDEN_CHARACTER = "ForbiddenCharacter"

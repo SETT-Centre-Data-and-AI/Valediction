@@ -1,8 +1,10 @@
+from pathlib import Path
+
 import pytest
 from openpyxl import load_workbook
 from support import compare_dictionary_columns, compare_dictionary_tables
 
-from valediction.demo import DEMO_DICTIONARY
+from valediction.demo import DEMO_DICTIONARY, DEMO_DICTIONARY_YAML
 from valediction.demo.demo_dictionary import demo_dictionary
 from valediction.dictionary.exporting import export_dictionary
 from valediction.dictionary.importing import import_dictionary
@@ -64,6 +66,29 @@ def test_demo_dictionary_import():
     imported_dictionary = import_dictionary(DEMO_DICTIONARY)
     assert imported_dictionary
     assert all(not column.required for table in imported_dictionary for column in table)
+
+
+def test_yaml_dictionary_import_matches_demo():
+    imported = import_dictionary(DEMO_DICTIONARY_YAML)
+    expected = demo_dictionary()
+
+    compare_dictionary_tables(imported, expected)
+    compare_dictionary_columns(imported, expected)
+
+
+def test_yaml_dictionary_template_is_importable():
+    template = (
+        Path(__file__).parents[1]
+        / "src"
+        / "valediction"
+        / "dictionary"
+        / "template"
+        / "PROJECT - Data Dictionary.yaml"
+    )
+
+    dictionary = import_dictionary(template)
+
+    assert dictionary["EXAMPLE_TABLE"]["ID"].primary_key == 1
 
 
 def test_tables_imported_correctly():

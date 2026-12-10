@@ -44,7 +44,7 @@ from valediction.validation.issues import Issues, IssueType, Range
 
 IMPORTING_DATA = "Importing data"
 ONE_TIME_STEPS: int = 2  # missing/extra column checks on the first chunk
-CHUNK_STEPS: int = 13  # tweak if adding/amending step tracking
+CHUNK_STEPS: int = 14  # tweak if adding/amending step tracking
 PRIMARY_KEY_STEPS: int = 5
 
 
@@ -100,6 +100,11 @@ class Validator:
         #  Helpers
         self._column_names: set[str] = {
             _normalise(n) for n in self.table_dictionary.get_column_names()
+        }
+        self._enumerations: dict[str, set[str]] = {
+            column.name: {str(value) for value in column.enumerations}
+            for column in self.table_dictionary
+            if column.enumerations
         }
 
         # Progress Tracking
@@ -248,6 +253,7 @@ class Validator:
             lambda: self._check_primary_key_integrity(df, start_row=start),
             lambda: self._infer_datetime_formats(df),
             lambda: self._check_column_types(df, start_row=start),
+            lambda: self._check_enumerations(df, start_row=start),
             lambda: self._check_text_lengths(df, start_row=start),
             lambda: self._check_text_forbidden_chars(df, start_row=start),
         ]
@@ -766,6 +772,24 @@ class Validator:
 
             if invalid.any():
                 self._save_issues(IssueType.TYPE_MISMATCH, col, invalid, start_row)
+        self.__complete_step()
+
+    def _check_enumerations(self, df: DataFrame, start_row: int) -> None:
+        self.__begin_step(step="Checking enumerations")
+        for column_name, valid_values in self._enumerations.items():
+            data_column = self._resolve_df_col(df, column_name)
+            if data_column is None:
+                continue
+
+            values = df[data_column].astype("string")
+            invalid = values.notna() & ~values.isin(valid_values)
+            if invalid.any():
+                self._save_issues(
+                    IssueType.ENUMERATION_MISMATCH,
+                    data_column,
+                    invalid,
+                    start_row,
+                )
         self.__complete_step()
 
     def _check_text_lengths(self, df: DataFrame, start_row: int) -> None:
